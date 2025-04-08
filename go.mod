@@ -1,6 +1,6 @@
-module SugarWatch
+module github.com/ndwilgus/SugarWatch
 
-go 1.23.4
+go 1.21
 
 require (
 	cloud.google.com/go/bigquery v1.64.0

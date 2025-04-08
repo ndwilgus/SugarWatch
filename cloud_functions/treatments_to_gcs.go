@@ -1,4 +1,4 @@
-package main
+package function
 
 import (
     "fmt"
@@ -77,11 +77,11 @@ func uploadToGCS(bucket_name string, file_path string, bg_data []byte) {
 	fmt.Println("Data uploaded to GCS!")
 }
 
-func main() {
+func GetTreatmentData(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
-	yearsAgo := -1
+	yearsAgo := 0
 	monthsAgo := 0
-	daysAgo := 0
+	daysAgo := -3
 	timeRange := now.AddDate(yearsAgo, monthsAgo, daysAgo).Format("2006-01-02")
 
 	url := fmt.Sprintf("https://hv35b780-noah-wilgus-guest.t1pal.com/api/v1/treatments?count=9999999999&find[timestamp][$gte]=%s", timeRange)
