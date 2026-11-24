@@ -1,0 +1,30 @@
+name: 'sugarwatch'
+version: '0.1.0'
+profile: 'sugarwatch'
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Relative to transform/, where dbt runs.
+  raw_path: "../raw"
+  # Flip to true once the GCS archive has been dropped into raw/legacy/.
+  # Left off by default so an empty glob does not fail the build.
+  include_legacy: false
+
+  # The timezone that defines a "day". Set this to where you actually live:
+  # an overnight low at 1am belongs to that night, not to the next UTC day.
+  # Declared explicitly so the marts are reproducible on any machine rather
+  # than silently depending on the session timezone of whoever ran dbt.
+  local_timezone: "America/Denver"
+
+models:
+  sugarwatch:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

@@ -1,3 +1,22 @@
-*.terraform*
-*terraform.*
-modular-button-445617-v4-e33a931f6c6f.json
+# Raw landing zone. Local-only for now; see README if you move it to a data
+# branch or object storage so the archive survives this machine.
+raw/
+
+# Rebuildable from raw/ -- that is the whole point of the architecture.
+*.duckdb
+*.duckdb.wal
+
+.venv/
+.venv-dbt/
+__pycache__/
+*.pyc
+
+.env
+.dlt/secrets.toml
+
+transform/target/
+transform/dbt_packages/
+transform/logs/
+
+reports/.evidence/
+reports/build/
