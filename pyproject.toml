@@ -13,10 +13,14 @@ dependencies = [
 # conflict. If `uv sync --all-groups` resolves cleanly, use one env; if it ever
 # fights, `uv venv .venv-dbt` and install this group there instead.
 [dependency-groups]
+agent = [
+    "anthropic>=2.14.0",
+    "mcp[cli]>=2.3.0",
+]
 transform = ["dbt-duckdb>=1.9"]
 
 [tool.uv]
-default-groups = ["transform"]
+default-groups = ["transform", "agent"]
 
 [build-system]
 requires = ["hatchling"]

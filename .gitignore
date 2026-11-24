@@ -20,3 +20,4 @@ transform/logs/
 
 reports/.evidence/
 reports/build/
+agent/runs.jsonl
