@@ -7,6 +7,10 @@
     '_id': 'VARCHAR',
     'sgv': 'BIGINT',
     'date': 'BIGINT',
+    -- dlt "variant" column: from 2026-05 the uploader sends `date` with
+    -- fractional milliseconds, and dlt routes non-integer values here rather
+    -- than into the BIGINT `date` column.
+    'date▶v_double': 'DOUBLE',
     'dateString': 'VARCHAR',
     'trend': 'BIGINT',
     'direction': 'VARCHAR',
@@ -46,12 +50,15 @@ with current_load as (
 
 select
     _id                             as entry_id,
-    sgv                             as glucose_mg_dl,
+    -- sgv = 0 is the sensor's "no value" placeholder (it arrives with
+    -- direction 'NOT COMPUTABLE'), not a reading. Only exactly 0 is nulled, so
+    -- assert_glucose_in_physiological_range still catches real unit bugs.
+    nullif(sgv, 0)                  as glucose_mg_dl,
 
     -- `date` is epoch milliseconds and is the authoritative instant.
     -- `dateString` and `sysTime` disagree about timezone across uploaders,
     -- so they are deliberately not used to build the timestamp.
-    to_timestamp("date" / 1000.0)   as reading_at,
+    to_timestamp(coalesce("date", "date▶v_double") / 1000.0) as reading_at,
 
     trend                           as trend_code,
     direction                       as trend_direction,
