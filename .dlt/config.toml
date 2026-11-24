@@ -1,0 +1,11 @@
+[destination.filesystem]
+bucket_url = "file://raw"
+
+# Partitioned by *load* date, not record date. That is deliberate: a landing
+# zone partitioned by ingestion time stays append-only, because a late-arriving
+# record for an old day lands in today's partition instead of forcing a rewrite
+# of an old file. Partitioning by record date is a transform concern.
+layout = "{table_name}/{year}-{month}-{day}/{load_id}.{file_id}.{ext}"
+
+[runtime]
+log_level = "INFO"

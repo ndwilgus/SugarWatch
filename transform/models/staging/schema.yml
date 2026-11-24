@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: stg_entries
+    description: >
+      CGM readings, one row per reading, roughly every five minutes.
+      Deduplicated across overlapping extraction windows.
+    columns:
+      - name: entry_id
+        description: Nightscout `_id`. Stable across re-fetches of the same reading.
+        tests: [unique, not_null]
+      - name: reading_at
+        description: UTC instant of the reading, derived from epoch-ms `date`.
+        tests: [not_null]
+      - name: glucose_mg_dl
+        description: >
+          Sensor glucose value. Nullable because calibration and error records
+          come through this endpoint without an sgv.
+      - name: trend_direction
+        description: Nightscout arrow label, e.g. Flat, FortyFiveUp, SingleDown.
+
+  - name: stg_treatments
+    description: >
+      Insulin, carb, and device events. One row per event; most columns are
+      NULL for most rows because each event type carries a different field set.
+    columns:
+      - name: treatment_id
+        tests: [unique, not_null]
+      - name: event_at
+        tests: [not_null]
+      - name: event_type
+        description: >
+          Bolus, Carb Correction, Temp Basal, Site Change, and so on. Not
+          constrained by an accepted_values test on purpose -- a new event type
+          appearing is information, not a pipeline failure.
+        tests: [not_null]
+      - name: duration_minutes
+        description: >
+          Non-null only for interval events. Its presence is what marks an
+          event as spanning time rather than happening at an instant.

@@ -1,0 +1,7 @@
+sugarwatch:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../sugarwatch.duckdb
+      threads: 4
