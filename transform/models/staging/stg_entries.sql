@@ -11,6 +11,7 @@
     -- fractional milliseconds, and dlt routes non-integer values here rather
     -- than into the BIGINT `date` column.
     'date▶v_double': 'DOUBLE',
+    'trend▶v_text': 'VARCHAR',
     'dateString': 'VARCHAR',
     'trend': 'BIGINT',
     'direction': 'VARCHAR',
@@ -61,7 +62,7 @@ select
     to_timestamp(coalesce("date", "date▶v_double") / 1000.0) as reading_at,
 
     trend                           as trend_code,
-    direction                       as trend_direction,
+    coalesce(nullif(direction, 'NONE'), "trend▶v_text") as trend_direction,
     device                          as device,
     "type"                          as entry_type,
     utcOffset                       as utc_offset_minutes
