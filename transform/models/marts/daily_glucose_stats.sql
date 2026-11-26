@@ -8,15 +8,14 @@
 
 with readings as (
 
+    -- reading_date is already local wall-clock date (see fct_readings).
+    -- Only the primary sensor counts, so days wearing two sensors at once
+    -- are not double-counted.
     select
-        -- Convert to local wall-clock time *before* truncating to a date.
-        -- Casting a UTC instant straight to a date would put an 8pm MDT
-        -- reading on the following day.
-        cast(reading_at at time zone '{{ var("local_timezone") }}' as date)
-            as reading_date,
+        reading_date,
         glucose_mg_dl
-    from {{ ref('stg_entries') }}
-    where glucose_mg_dl is not null
+    from {{ ref('fct_readings') }}
+    where is_primary_sensor
 
 ), daily as (
 

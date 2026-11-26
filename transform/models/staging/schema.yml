@@ -18,6 +18,11 @@ models:
           come through this endpoint without an sgv.
       - name: trend_direction
         description: Nightscout arrow label, e.g. Flat, FortyFiveUp, SingleDown.
+      - name: has_integer_date
+        description: >
+          True when the uploader sent `date` as whole epoch ms, false when it
+          arrived fractional (dlt's `date▶v_double`). Identifies which uploader
+          a copy came from, and tells sensors apart in sensor_overlaps windows.
 
   - name: stg_treatments
     description: >
@@ -38,3 +43,18 @@ models:
         description: >
           Non-null only for interval events. Its presence is what marks an
           event as spanning time rather than happening at an instant.
+
+  - name: stg_treatment_correction_ranges
+    descritpion: >
+      Upper and lower values for correction ranges on temporary override events within
+      stg_treatments
+    columns:
+      - name: treatment_id
+        tests: [not_null]
+      - name: list_index
+        tests:
+          - not_null
+          - accepted_values:
+              values: [0, 1]
+      - name: glucose_mg_dl
+        tests: [not_null]

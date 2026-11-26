@@ -1,0 +1,24 @@
+version: 2
+
+models:
+  - name: int_overrides.sql
+    description: >
+      One row per Loop override (Temporary Override event): when it ran, what
+      it was called, and the correction range it set. Times are UTC.
+    columns:
+      - name: treatment_id
+        description: Nightscout _id of the override event.
+        tests: [unique, not_null]
+      - name: override_name
+        description: Preset name, taken from the event's reason field.
+      - name: started_at
+        description: When the override was turned on (UTC).
+        tests: [not_null]
+      - name: duration_minutes
+        description: How long the override was set to run. May be very large or null for indefinite overrides.
+      - name: ended_at
+        description: started_at plus duration_minutes. Null when duration is null.
+      - name: target_low_mg_dl
+        description: Low end of the override's correction range.
+      - name: target_high_mg_dl
+        description: High end of the override's correction range.

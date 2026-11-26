@@ -16,3 +16,20 @@ models:
         description: Share of readings in 70-180 mg/dL.
       - name: gmi_pct
         description: Glucose Management Indicator, an A1c estimate from mean glucose.
+
+  - name: fct_readings
+    description: >
+      One row per CGM reading. Readings from a second sensor worn at the same
+      time are kept and labelled rather than dropped.
+    columns:
+      - name: entry_id
+        tests: [unique, not_null]
+      - name: sensor
+        description: >
+          Which sensor took the reading, e.g. dexcom_g6 / dexcom_g7. Only set
+          inside a sensor_overlaps window; NULL means the only sensor worn.
+      - name: is_primary_sensor
+        description: >
+          True for the reading that should feed daily metrics. False only for
+          the secondary sensor during an overlap.
+        tests: [not_null]

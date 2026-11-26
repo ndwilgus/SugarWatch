@@ -1,0 +1,17 @@
+version: 2
+
+seeds:
+  - name: sensor_overlaps
+    description: >
+      Windows where two CGM sensors were worn at once, reporting under the same
+      Nightscout device name. Within a window the two sensors are told apart by
+      how their uploader encodes `date` (whole ms vs fractional ms). Exactly one
+      row per window should be is_primary; that sensor feeds the daily stats.
+      Outside every window there is one sensor and it is primary.
+    config:
+      column_types:
+        starts_at: timestamptz
+        ends_at: timestamptz
+        has_integer_date: boolean
+        sensor: varchar
+        is_primary: boolean

@@ -47,7 +47,7 @@ with current_load as (
     union all by name
     select * from legacy_load
 
-)
+), typed as (
 
 select
     _id                             as entry_id,
@@ -65,7 +65,11 @@ select
     coalesce(nullif(direction, 'NONE'), "trend▶v_text") as trend_direction,
     device                          as device,
     "type"                          as entry_type,
-    utcOffset                       as utc_offset_minutes
+    utcOffset                       as utc_offset_minutes,
+
+    -- Which uploader's copy this is: picks the survivor below, and tells
+    -- sensors apart where two were worn at once (seed sensor_overlaps).
+    "date" is not null              as has_integer_date
 
 from combined
 
@@ -74,4 +78,52 @@ from combined
 qualify row_number() over (
     partition by _id
     order by load_id desc
+) = 1
+
+-- The same reading can be posted more than once under different `_id`s, so
+-- the dedupe above misses it. Since 2026-05 a second uploader posts every
+-- reading a few seconds off the first, with `date` as fractional ms (landing
+-- in `date▶v_double`), and at the sensor limits it can disagree on value
+-- (400/401, 39/40). There are also occasional plain double-POSTs.
+--
+-- The sensor reads every ~5 minutes, so readings from one device less than
+-- 2 minutes apart are copies of one reading. Chain them into groups by the
+-- gap to the previous reading (not fixed clock buckets, which split copies
+-- that straddle a boundary) and keep one per group.
+), gaps as (
+
+    select
+        *,
+        coalesce(
+            reading_at - lag(reading_at) over (
+                partition by device order by reading_at, entry_id
+            ),
+            interval 2 minute
+        ) >= interval 2 minute      as starts_group
+    from typed
+
+), grouped as (
+
+    select
+        *,
+        sum(starts_group::int) over (
+            partition by device
+            order by reading_at, entry_id
+            rows unbounded preceding
+        )                           as group_id
+    from gaps
+
+)
+
+select * exclude (starts_group, group_id)
+from grouped
+-- Survivor: a copy with a value, then the whole-ms uploader's copy (more
+-- precise, and consistent with the history before 2026-05), then the earliest.
+qualify row_number() over (
+    partition by device, group_id
+    order by
+        glucose_mg_dl is null,
+        not has_integer_date,
+        reading_at,
+        entry_id
 ) = 1
