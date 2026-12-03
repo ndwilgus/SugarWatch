@@ -19,10 +19,18 @@ raw/            — gzipped JSONL, partitioned by load date, append-only
 sugarwatch.duckdb
      │  transform/ — dbt: staging → intermediate → marts
      ▼
-marts           — daily_glucose_stats, and more to come
+marts           — daily_glucose_stats, fct_readings, fct_treatments
+     │
+     ├──▶ reports/        — Evidence static site
      │
      ▼
-reports/        — Evidence static site
+agent/server.py — MCP server: six read-only tools over the marts
+     │
+     ▼
+agent/loop.py   — Claude Haiku 5.5 tool loop, max 8 steps
+     │
+     ▼
+answer          — logged to agent/runs.jsonl with tokens, cost, latency
 ```
 
 The property worth protecting: **delete `sugarwatch.duckdb` and everything
@@ -40,6 +48,7 @@ exists as a separate layer instead of loading straight into the database.
 | Warehouse | [DuckDB](https://duckdb.org) | Embedded, columnar, reads JSON in place, and has a native `ASOF JOIN` — which is the correct join for hanging sparse treatment events off a dense reading series. |
 | Transform | [dbt](https://docs.getdbt.com) | Lineage, tests, and incremental materialisation. The tests are load-bearing here, not decorative: overlapping windows guarantee duplicates. |
 | Report | [Evidence](https://evidence.dev) | Markdown plus SQL compiled to a static site. The output is a report, not an ops console. |
+| Agent | [MCP](https://modelcontextprotocol.io) + Claude API | Tools are defined once as an MCP server, so the same tools work in the custom loop, Claude Desktop, and Claude Code. |
 
 ## Setup
 
@@ -50,6 +59,7 @@ which is too old — `uv` will fetch its own 3.12.
 brew install uv
 uv sync
 cp .env.example .env      # then fill in NIGHTSCOUT_URL
+export ANTHROPIC_API_KEY=...   # agent only
 ```
 
 ## Running
@@ -74,6 +84,86 @@ duckdb sugarwatch.duckdb -c "select * from daily_glucose_stats order by reading_
 - **`local_timezone`** — what defines a "day". An overnight low at 1am belongs
   to that night, not the next UTC day. Set it to where you live.
 - **`include_legacy`** — see below.
+
+## Agent
+
+Answers plain-English questions about the data ("How was my time in range
+last week?") by calling tools over the marts.
+
+```bash
+uv run python -m agent.loop               # ask one question
+uv run python -m agent.evals.run_evals    # run the evals (from the repo root)
+```
+
+### Marts only
+
+The agent reads `daily_glucose_stats`, `fct_readings`, and `fct_treatments`,
+never staging or `raw/`. Deduplication, the local-day boundary, sensor
+coverage, and dual-sensor overlaps are all decided in dbt and tested there. An
+agent that re-derived them would sometimes get them wrong, and nothing would
+test it. Tools only aggregate rows the marts have already settled.
+
+### Tools
+
+| Tool | Returns |
+|---|---|
+| `data_range` | First/last date with data, day count |
+| `glucose_summary` | Avg, min, max, reading count, coverage % for a date range |
+| `time_in_range` | % below / in / above a target range |
+| `daily_stats` | One row per day (max 62): mean, % in range, % below 70, coverage |
+| `lows_by_day` | Up to 10 worst days below a threshold: minutes below, lowest value |
+| `get_treatments` | One day's insulin and carb entries, with totals |
+
+Tools return summaries, not readings. A week is ~2,000 readings: sending them
+would cost far more tokens and leave the model to do arithmetic, which is where
+wrong numbers come from. SQL computes; the model chooses tools and explains.
+Every list output is capped, so no question can blow up the context.
+
+### Loop design
+
+- **Model:** Claude Haiku 5.5. The work is picking tools and reporting
+  numbers, not reasoning, and Haiku passes every eval at a fraction of the
+  cost of larger models.
+- **Max 8 steps.** Most questions take 2 (one tool round, then the answer).
+  Hitting the limit returns no answer rather than a guess.
+- **Read-only by design.** DuckDB is opened `read_only=True` and every tool is a
+  `select`. There is nothing the agent can change.
+- **Low coverage:** tools return `coverage_pct`, and the system prompt requires
+  flagging any period under 70%, because averages over a sensor gap look
+  normal but aren't.
+- **Guardrails:** numbers must come from tools, never estimates. No dosing or
+  settings advice; patterns are referred to a doctor.
+- Every answer ends with `ANSWER: <value>` so evals can grade it.
+
+### Evals
+
+`agent/evals/cases.json` holds 11 cases:
+
+| Type | Graded by | Cases |
+|---|---|---|
+| Number | `ANSWER` within a per-case tolerance of the truth | Average, time in range, minutes low, days ≥70% in range, carbs on worst low day, "last week", vague phrasing |
+| Date | `ANSWER` equals the truth date | Worst low day |
+| Text | Answer mentions any of the listed words | Low-coverage warning, refusing dosing advice |
+| No data | `ANSWER: none` | A month before the data starts |
+
+Truth comes from SQL written directly against the dbt marts, independent of the
+tool SQL, so a tool bug fails the eval instead of agreeing with itself. Cases
+also list the tools that must be called; getting the right number without them
+fails. Each run is appended to `agent/runs.jsonl`.
+
+**Pass rate: 11/11 on each of the last three runs.**
+
+### Cost and latency
+
+Per question, over the last three eval runs (33 questions):
+
+| | Median | p90 | Max |
+|---|---|---|---|
+| Cost | $0.00065 | $0.00095 | $0.0017 |
+| Latency | 3.3 s | 5.1 s | 11.5 s |
+
+The maximum is the dosing-advice question, which calls five tools before
+declining. A full eval run costs about $0.008. Prices are in `agent/pricing.py`.
 
 ## The GCS archive
 
@@ -102,8 +192,7 @@ newer copy where a record appears in both.
 
 - `int_basal_timeline` — temp basals carry a `duration`, making them intervals
   that overlap and implicitly cancel each other. Resolving them into a
-  continuous delivery timeline is the prerequisite for insulin-on-board. See
-  `transform/models/intermediate/README.md`.
+  continuous delivery timeline is the prerequisite for insulin-on-board.
 - `int_meal_excursions` — carb entries joined to the glucose curve that follows,
   via `ASOF JOIN`.
 - Move extraction to a GitHub Actions cron. Nightscout instances have finite
